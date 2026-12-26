@@ -106,9 +106,13 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'ID is required' }, { status: 400 });
     }
 
-    await prisma.userVocabulary.delete({
-      where: { id },
-    });
+    const owner =
+      extractAuthUser(request)?.userId ??
+      (await prisma.user.findFirst({ where: { email: 'shanti.devi@boloenglish.com' } }))?.id;
+    const { count } = await prisma.userVocabulary.deleteMany({ where: { id, userId: owner ?? '' } });
+    if (count === 0) {
+      return NextResponse.json({ error: 'That word is not in your list' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true, message: 'Bookmark removed' });
   } catch (error) {

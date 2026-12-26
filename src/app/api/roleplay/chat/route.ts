@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     } else {
       // General polite English dialogue / Lobby greeting
       if (norm.includes('morning') || norm.includes('afternoon') || norm.includes('evening') || norm.includes('hello') || norm.includes('hi')) {
-        assistantReply = "Hello Arthur! It is so delightful to see you today. The weather is crisp outside. How has your morning been so far?";
+        assistantReply = "Hello! It is so delightful to see you today. The weather is crisp outside. How has your morning been so far?";
         supportiveCoaching = "Very natural, warm greeting! Smiling while speaking naturally elevates your vocal warmth.";
         speechClarityScore = 95;
       } else if (norm.includes('how are you') || norm.includes('doing well')) {

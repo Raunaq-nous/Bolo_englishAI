@@ -1,11 +1,11 @@
-const CACHE_NAME = 'boloenglish-cache-v1';
+const CACHE_NAME = 'bolo-english-v2';
 const STATIC_ASSETS = [
   '/',
-  '/dashboard',
   '/rules',
   '/voice',
   '/classroom',
   '/manifest.json',
+  '/scenarios',
   '/icon-192.png',
   '/icon-512.png',
 ];
@@ -40,6 +40,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(async () => (await caches.match(event.request)) || Response.error())
   );
 });

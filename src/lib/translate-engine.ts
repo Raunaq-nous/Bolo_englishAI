@@ -161,6 +161,9 @@ const TRANSLATION_PATTERNS: Array<{
 ];
 
 // Helper to translate arbitrary sentences based on keywords or fallback dictionary
+/** What the translator returns when it has no saved sentence. */
+export const UNKNOWN_SENTENCE = 'Please tell me how I can express this thought naturally in English.';
+
 export function translateHindiToEnglish(hindiInput: string): TranslationResult {
   const norm = hindiInput.toLowerCase().trim();
 
@@ -216,7 +219,7 @@ export function translateHindiToEnglish(hindiInput: string): TranslationResult {
   // Fallback natural conversational template
   return {
     hindiText: hindiInput,
-    idealEnglish: 'Please tell me how I can express this thought naturally in English.',
+    idealEnglish: UNKNOWN_SENTENCE,
     phoneticHindi: 'प्लीज टेल मी हाउ आई कैन एक्सप्रेस दिस थॉट नेचुरली इन इंग्लिश।',
     alternatives: [
       'Could you help me say this politely in English?',

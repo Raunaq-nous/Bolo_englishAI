@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
     const platformAccuracy = scoredMessages.length > 0
       ? Math.round(scoredMessages.reduce((sum, m) => sum + (m.clarityScore || 0), 0) / scoredMessages.length)
-      : 92;
+      : 0;
 
     // Scenarios popularity breakdown
     const scenarios = await prisma.scenario.findMany({
@@ -52,7 +52,6 @@ export async function GET(request: NextRequest) {
       select: {
         id: true,
         name: true,
-        email: true,
         streakCount: true,
         totalPoints: true,
         lastActiveDate: true,

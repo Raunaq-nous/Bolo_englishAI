@@ -22,16 +22,16 @@ export async function GET(request: NextRequest) {
           select: {
             id: true,
             name: true,
-            email: true,
             role: true,
           },
         },
       },
     });
 
+    // The sample teacher account is open to everyone, so no email, IP address or typed words leave the server here
     return NextResponse.json({
       success: true,
-      logs: auditLogs,
+      logs: auditLogs.map(({ id, action, resource, timestamp, user }) => ({ id, action, resource, timestamp, user })),
     });
   } catch (error) {
     console.error('Audit logs error:', error);

@@ -150,6 +150,9 @@ export async function POST(request: NextRequest) {
               where: { id: userId },
               data: { totalPoints: { increment: 20 } },
             });
+            await prisma.auditLog.create({
+              data: { userId, action: 'FIRST_STEPS_COMPLETED', resource: 'classroom' },
+            });
 
             // Update or create CurriculumProgress
             const lesson = await prisma.lesson.findFirst({
@@ -245,6 +248,9 @@ export async function POST(request: NextRequest) {
             await prisma.user.update({
               where: { id: userId },
               data: { totalPoints: { increment: 10 } },
+            });
+            await prisma.auditLog.create({
+              data: { userId, action: 'FIRST_STEPS_COMPLETED', resource: 'classroom' },
             });
 
             // Update auxiliary mastery JSON
@@ -355,6 +361,9 @@ export async function POST(request: NextRequest) {
             where: { id: userId },
             data: { totalPoints: { increment: 15 } },
           });
+            await prisma.auditLog.create({
+              data: { userId, action: 'FIRST_STEPS_COMPLETED', resource: 'classroom' },
+            });
 
           await prisma.sessionTranscript.create({
             data: {

@@ -1,767 +1,248 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import {
-  Sparkles,
-  BookOpen,
-  ArrowRight,
-  CheckCircle2,
-  HelpCircle,
-  Mic,
-  Award,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
-import AartiDidiAvatar, { AvatarState } from '@/components/AartiDidiAvatar';
-import SentenceBuilderWidget from '@/components/SentenceBuilderWidget';
-import WhatsAppVoiceButton from '@/components/WhatsAppVoiceButton';
-import SpeechPlayer from '@/components/SpeechPlayer';
-import SectionSubNav from '@/components/SectionSubNav';
-import { ClassroomDeskBanner } from '@/components/PlayfulIllustrations';
+import SpeakBox from '@/components/SpeakBox';
+import Pair, { WordLine, compareWords } from '@/components/Pair';
+import { Head, SubTabs } from '@/components/Shell';
 import { useAccessibility } from '@/components/ui/AccessibilityProvider';
-import {
-  SVO_CHALLENGES,
-  AUXILIARY_DRILLS,
-  AARTI_DIDI_AVATAR_MESSAGES,
-  SVOExercise,
-  AuxiliaryDrill,
-} from '@/lib/level0-curriculum';
+import { SVO_CHALLENGES, AUXILIARY_DRILLS, LEVEL_0_LESSONS } from '@/lib/level0-curriculum';
 
-export default function ClassroomPage() {
-  const { highContrast } = useAccessibility();
+type Step = 'build' | 'pick' | 'say' | 'read';
 
-  const [activeTab, setActiveTab] = useState<'svo' | 'auxiliary' | 'voice'>('svo');
-  const [avatarState, setAvatarState] = useState<AvatarState>('idle');
-  const [avatarHindiMessage, setAvatarHindiMessage] = useState(AARTI_DIDI_AVATAR_MESSAGES.welcome.hindi);
-  const [avatarEnglishMessage, setAvatarEnglishMessage] = useState(AARTI_DIDI_AVATAR_MESSAGES.welcome.english);
+const record = (body: unknown) =>
+  fetch('/api/grammar/evaluate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
 
-  const autoAdvanceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const [isAutoAdvancing, setIsAutoAdvancing] = useState(false);
-
-  const [svoIdx, setSvoIdx] = useState(0);
-  const currentSVO: SVOExercise = SVO_CHALLENGES[svoIdx] || SVO_CHALLENGES[0];
-
-  const [auxIdx, setAuxIdx] = useState(0);
-  const currentAux: AuxiliaryDrill = AUXILIARY_DRILLS[auxIdx] || AUXILIARY_DRILLS[0];
-  const [selectedAuxOption, setSelectedAuxOption] = useState<string | null>(null);
-  const [auxVoiceTranscribed, setAuxVoiceTranscribed] = useState('');
-  const [auxFeedback, setAuxFeedback] = useState<{ isCorrect: boolean; message: string } | null>(null);
-
-  const [spokenAttempt, setSpokenAttempt] = useState('');
-  const [voiceEvaluation, setVoiceEvaluation] = useState<any | null>(null);
-  const [isEvaluatingVoice, setIsEvaluatingVoice] = useState(false);
-
-  const [sessionPoints, setSessionPoints] = useState(0);
-
-  useEffect(() => {
-    return () => {
-      if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-    };
-  }, []);
-
-  const goToNextSVO = () => {
-    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-    setSvoIdx((prev) => (prev + 1) % SVO_CHALLENGES.length);
-    setIsAutoAdvancing(false);
-    setAvatarState('idle');
-  };
-
-  const goToNextAux = () => {
-    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-    setAuxIdx((prev) => (prev + 1) % AUXILIARY_DRILLS.length);
-    setSelectedAuxOption(null);
-    setAuxFeedback(null);
-    setAuxVoiceTranscribed('');
-    setIsAutoAdvancing(false);
-    setAvatarState('idle');
-  };
-
-  const handleSVOSuccess = async (sentence: string) => {
-    setAvatarState('cheering');
-    const celebrationMsg = AARTI_DIDI_AVATAR_MESSAGES.successCelebration[
-      Math.floor(Math.random() * AARTI_DIDI_AVATAR_MESSAGES.successCelebration.length)
-    ];
-    setAvatarHindiMessage(celebrationMsg);
-    setAvatarEnglishMessage(`Excellent work! You constructed: "${sentence}"`);
-    setSessionPoints((prev) => prev + 20);
-    setIsAutoAdvancing(true);
-
-    try {
-      await fetch('/api/grammar/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'evaluate_svo',
-          exerciseId: currentSVO.id,
-          constructedSentence: sentence,
-          targetSentence: currentSVO.targetSentence,
-        }),
-      });
-    } catch (e) {
-      console.warn('API eval skipped:', e);
-    }
-
-    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-    autoAdvanceTimerRef.current = setTimeout(() => {
-      goToNextSVO();
-    }, 1800);
-  };
-
-  const handleSVOMistake = (hint: string) => {
-    setAvatarState('explaining');
-    setAvatarHindiMessage(hint);
-    setAvatarEnglishMessage('Let us try once more. Put the Subject first, then the Verb, then the Object!');
-    setIsAutoAdvancing(false);
-  };
-
-  const handleSelectAuxOption = async (option: string) => {
-    setSelectedAuxOption(option);
-    const isCorrect = option.toLowerCase() === currentAux.targetWord.toLowerCase();
-
-    if (isCorrect) {
-      setAvatarState('cheering');
-      setAvatarHindiMessage(`शाबाश! बिल्कुल सही उत्तर: "${option}"। ${currentAux.explanationHindi}`);
-      setAvatarEnglishMessage(`Correct! "${option}" is the right auxiliary verb.`);
-      setAuxFeedback({
-        isCorrect: true,
-        message: `शाबाश! बिल्कुल सही उत्तर: "${option}"। अगला अभ्यास शुरू हो रहा है... ⏩`,
-      });
-      setSessionPoints((prev) => prev + 10);
-      setIsAutoAdvancing(true);
-
-      try {
-        await fetch('/api/grammar/evaluate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'evaluate_auxiliary',
-            drillId: currentAux.id,
-            chosenWord: option,
-            targetWord: currentAux.targetWord,
-          }),
-        });
-      } catch (e) {
-        console.warn('Aux eval API skipped:', e);
-      }
-
-      if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-      autoAdvanceTimerRef.current = setTimeout(() => {
-        goToNextAux();
-      }, 1800);
-    } else {
-      setAvatarState('explaining');
-      setAvatarHindiMessage(`थोड़ा सा ध्यान दीजिए: यहाँ "${currentAux.targetWord}" आएगा। ${currentAux.explanationHindi}`);
-      setAvatarEnglishMessage(`Incorrect choice. The right auxiliary verb here is "${currentAux.targetWord}".`);
-      setAuxFeedback({
-        isCorrect: false,
-        message: `यहाँ "${currentAux.targetWord}" आएगा। ${currentAux.explanationHindi}`,
-      });
-      setIsAutoAdvancing(false);
-    }
-  };
-
-  const handleAuxVoiceSpeech = (transcript: string) => {
-    setAuxVoiceTranscribed(transcript);
-    const clean = transcript.toLowerCase().replace(/[^a-z ]/g, '').trim();
-    const words = clean.split(/\s+/);
-
-    const matchedOption = currentAux.options.find((opt) => words.includes(opt));
-    if (matchedOption) {
-      handleSelectAuxOption(matchedOption);
-    } else if (clean.includes(currentAux.targetWord.toLowerCase())) {
-      handleSelectAuxOption(currentAux.targetWord);
-    } else {
-      setAvatarState('explaining');
-      setAvatarHindiMessage(`सुना गया: "${transcript}" — कृपया ${currentAux.options.join(' / ')} में से सही शब्द बोलें!`);
-    }
-  };
-
-  const handleEvaluateVoice = async (speechText?: string) => {
-    const text = (speechText || spokenAttempt).trim();
-    if (!text) return;
-
-    setIsEvaluatingVoice(true);
-    setAvatarState('listening');
-
-    try {
-      const res = await fetch('/api/grammar/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'evaluate_voice',
-          targetSentence: currentSVO.targetSentence,
-          userSpoken: text,
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setVoiceEvaluation(data);
-        if (data.isSuccess) {
-          setAvatarState('cheering');
-          setAvatarHindiMessage('शाबाश! आपका उच्चारण बहुत साफ और सुंदर है! अगले वाक्य पर जा रहे हैं... ⏩');
-          setAvatarEnglishMessage(`Great job speaking: "${text}"`);
-          setSessionPoints((prev) => prev + 15);
-          setIsAutoAdvancing(true);
-
-          if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-          autoAdvanceTimerRef.current = setTimeout(() => {
-            setSvoIdx((prev) => (prev + 1) % SVO_CHALLENGES.length);
-            setSpokenAttempt('');
-            setVoiceEvaluation(null);
-            setIsAutoAdvancing(false);
-            setAvatarState('idle');
-          }, 2000);
-        } else {
-          setAvatarState('explaining');
-          setAvatarHindiMessage('बहुत अच्छी कोशिश! एक बार दीदी को धीमी गति से सुनकर दोबारा दोहराएँ।');
-          setAvatarEnglishMessage('Good attempt! Listen to Didi once more and repeat.');
-          setIsAutoAdvancing(false);
-        }
-      }
-    } catch (e) {
-      console.warn('Voice eval API error:', e);
-    } finally {
-      setIsEvaluatingVoice(false);
-    }
-  };
-
+export default function FirstStepsPage() {
+  const { t } = useAccessibility();
+  const [step, setStep] = useState<Step>('build');
   return (
-    <div className="space-y-6 py-2 max-w-5xl mx-auto">
-      {/* Section Sub-Navigation: Classroom + 22 Golden Rules + Rules Index + Idioms Hub */}
-      <SectionSubNav section="learn" />
-
-      {/* Top Go Back & Step Indicator Pills */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <Link
-          href="/"
-          className="min-h-[48px] px-5 py-2 rounded-full bg-white border-2 border-ink-900 text-ink-900 font-black text-sm flex items-center gap-2 shadow-sm hover:bg-sunshine-100 transition-all shrink-0"
-        >
-          <ChevronLeft className="w-5 h-5 text-cobalt-600" />
-          <span>होम पर वापस &bull; Home</span>
-        </Link>
-
-        <div className="px-5 py-2.5 rounded-full bg-ink-900 text-white font-mono text-xs sm:text-sm font-black flex items-center gap-2.5 shadow-tactile">
-          <span className="w-2.5 h-2.5 rounded-full bg-sunshine-400 animate-ping" />
-          <span>
-            {activeTab === 'svo' && 'Step 1 of 3 • चरण 1: वाक्य निर्माण (SVO)'}
-            {activeTab === 'auxiliary' && 'Step 2 of 3 • चरण 2: सहायक क्रियाएँ (is/am/are)'}
-            {activeTab === 'voice' && 'Step 3 of 3 • चरण 3: बोलकर दोहराएँ (Voice Echo)'}
-          </span>
-        </div>
-      </div>
-
-      {/* Actual Classroom Chalkboard Header */}
-      <div className="rounded-[36px] border-[3px] border-ink-900 overflow-hidden shadow-tactile-lg">
-        <div
-          className={`p-6 sm:p-8 transition-all ${
-            highContrast ? 'bg-slate-900 text-white' : 'bg-chalkboard-wall text-white'
-          }`}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-black bg-sunshine-400 text-ink-900 shadow-sm">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Level 0: Classroom Foundations &bull; बुनियादी स्तर</span>
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight">
-                Aarti Didi&apos;s Classroom &bull; आरती दीदी की कक्षा
-              </h1>
-              <p className="text-base sm:text-lg text-white/90 font-semibold max-w-2xl">
-                शुरुआती व्याकरण: <strong>is / am / are</strong>, <strong>was / were</strong>, और{' '}
-                <strong>Subject + Verb + Object</strong> वाक्य निर्माण।
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 bg-white text-ink-900 p-4 rounded-[24px] border-2 border-ink-900 shrink-0 shadow-tactile">
-              <div className="w-12 h-12 rounded-2xl bg-sunshine-400 text-ink-900 flex items-center justify-center font-black text-xl">
-                <Award className="w-7 h-7" />
-              </div>
-              <div>
-                <div className="text-2xl font-black">+{sessionPoints} Pts</div>
-                <div className="text-xs font-black uppercase tracking-wider opacity-60">Classroom Points</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Chalkboard Activity Tabs */}
-          <div className="mt-6 pt-5 border-t border-dashed border-white/25 flex flex-wrap gap-3">
-            <button
-              onClick={() => {
-                setActiveTab('svo');
-                setAvatarState('idle');
-                setAvatarHindiMessage(AARTI_DIDI_AVATAR_MESSAGES.svoEncouragement.hindi);
-                setAvatarEnglishMessage(AARTI_DIDI_AVATAR_MESSAGES.svoEncouragement.english);
-              }}
-              className={`px-5 py-3 rounded-full font-black text-sm sm:text-base flex items-center gap-2 transition-all border-2 ${
-                activeTab === 'svo'
-                  ? 'bg-sunshine-400 text-ink-900 border-ink-900 shadow-tactile'
-                  : 'bg-white/15 text-white border-white/25 hover:bg-white/25'
-              }`}
-            >
-              <span>🧩</span>
-              <span>1. वाक्य निर्माण (SVO Builder)</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab('auxiliary');
-                setAvatarState('explaining');
-                setAvatarHindiMessage('यहाँ सीखिए कब "is", "am", "are" या "was", "were" लगाना है!');
-                setAvatarEnglishMessage('Learn when to pick is, am, are or was, were!');
-              }}
-              className={`px-5 py-3 rounded-full font-black text-sm sm:text-base flex items-center gap-2 transition-all border-2 ${
-                activeTab === 'auxiliary'
-                  ? 'bg-sunshine-400 text-ink-900 border-ink-900 shadow-tactile'
-                  : 'bg-white/15 text-white border-white/25 hover:bg-white/25'
-              }`}
-            >
-              <span>⚡</span>
-              <span>2. सहायक क्रियाएँ (is / am / are)</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab('voice');
-                setAvatarState('listening');
-                setAvatarHindiMessage('अब माइक दबाकर इस वाक्य को अपनी आवाज में दोहराएँ!');
-                setAvatarEnglishMessage('Now tap the microphone and speak this sentence aloud!');
-              }}
-              className={`px-5 py-3 rounded-full font-black text-sm sm:text-base flex items-center gap-2 transition-all border-2 ${
-                activeTab === 'voice'
-                  ? 'bg-sunshine-400 text-ink-900 border-ink-900 shadow-tactile'
-                  : 'bg-white/15 text-white border-white/25 hover:bg-white/25'
-              }`}
-            >
-              <span>🎙️</span>
-              <span>3. आवाज से बोलें (Voice Repeat)</span>
-            </button>
-          </div>
-        </div>
-        <ClassroomDeskBanner />
-      </div>
-
-      {/* Golden Rules Spotlight Bar (Nested under Continue Learning) */}
-      <div className="bg-gradient-to-r from-coral-500 to-sunshine-500 text-white p-5 rounded-[28px] shadow-card border-2 border-ink-900 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center font-black text-2xl shrink-0">
-            📖
-          </div>
-          <div>
-            <span className="text-[11px] uppercase font-black tracking-wider bg-ink-900/25 px-2.5 py-0.5 rounded-full">
-              Rapidex &amp; Wren-Martin Method
-            </span>
-            <h3 className="text-lg font-black mt-1">
-              अंग्रेजी व्याकरण के 22 सुनहरे नियम (Golden Rules)
-            </h3>
-            <p className="text-xs text-white/95 font-semibold">
-              5 साल के बच्चे की तरह शुरू करें: Noun, Pronoun, A vs An, Tenses, Modals!
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/grammar"
-          className="px-6 py-3 bg-white text-ink-900 hover:bg-sunshine-200 rounded-full font-black text-sm shrink-0 flex items-center gap-1.5 shadow-tactile border-2 border-ink-900 transition-all"
-        >
-          22 नियम सीखें <ArrowRight className="w-4 h-4 text-coral-600" />
-        </Link>
-      </div>
-
-      {/* Interactive Aarti Didi Avatar Stage */}
-      <AartiDidiAvatar
-        state={avatarState}
-        messageHindi={avatarHindiMessage}
-        messageEnglish={avatarEnglishMessage}
-        size="medium"
-        className="my-2"
+    <>
+      <SubTabs of="learn" />
+      <Head
+        hi="पहला कदम"
+        en="First steps"
+        subHi="हिंदी में काम का शब्द आख़िर में आता है। अंग्रेज़ी में बीच में।"
+        subEn="In Hindi the action word comes last. In English it comes in the middle."
       />
+      <div className="chips" role="group" aria-label={t('अभ्यास चुनिए', 'Pick a practice')} style={{ marginBottom: '2rem' }}>
+        {([
+          ['build', '1. वाक्य बनाइए', '1. Put words in order'],
+          ['pick', '2. is, am, are चुनिए', '2. Pick is, am or are'],
+          ['say', '3. बोलकर दोहराइए', '3. Say it aloud'],
+          ['read', 'नियम पढ़िए', 'Read the rules'],
+        ] as [Step, string, string][]).map(([id, hi, en]) => (
+          <button key={id} type="button" className="chip" aria-pressed={step === id} onClick={() => setStep(id)}>{t(hi, en)}</button>
+        ))}
+      </div>
+      {step === 'build' && <Build done={() => setStep('pick')} />}
+      {step === 'pick' && <Pick done={() => setStep('say')} />}
+      {step === 'say' && <SayIt />}
+      {step === 'read' && <Read />}
+    </>
+  );
+}
 
-      {/* TAB 1: SVO SENTENCE BUILDER */}
-      {activeTab === 'svo' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between px-2">
-            <span className="px-4 py-1.5 rounded-full bg-white border-2 border-ink-900/15 text-sm font-black">
-              वाक्य {svoIdx + 1} / {SVO_CHALLENGES.length}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-                  const prev = (svoIdx - 1 + SVO_CHALLENGES.length) % SVO_CHALLENGES.length;
-                  setSvoIdx(prev);
-                  setIsAutoAdvancing(false);
-                  setAvatarState('idle');
-                }}
-                className="!min-h-[46px] !min-w-[46px] p-2.5 rounded-full bg-white border-2 border-ink-900 hover:bg-sunshine-100 flex items-center justify-center"
-                aria-label="Previous Sentence"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                onClick={goToNextSVO}
-                className="!min-h-[46px] !min-w-[46px] p-2.5 rounded-full bg-white border-2 border-ink-900 hover:bg-sunshine-100 flex items-center justify-center"
-                aria-label="Next Sentence"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          <SentenceBuilderWidget
-            key={currentSVO.id}
-            exercise={currentSVO}
-            onSuccess={handleSVOSuccess}
-            onMistake={handleSVOMistake}
-            isAutoAdvancing={isAutoAdvancing}
-          />
-
-          {isAutoAdvancing && (
-            <div className="p-4 rounded-full bg-cobalt-500 text-white flex items-center justify-between shadow-tactile animate-fadeIn px-6">
-              <div className="flex items-center gap-2.5">
-                <Sparkles className="w-5 h-5 animate-spin text-sunshine-300" />
-                <span className="font-black text-base">
-                  शाबाश! बिल्कुल सही वाक्य! अगला प्रश्न अपने आप आ रहा है...
-                </span>
-              </div>
-              <button
-                onClick={goToNextSVO}
-                className="!min-h-[40px] px-4 py-1.5 rounded-full bg-sunshine-400 text-ink-900 font-black text-sm hover:bg-sunshine-300 flex items-center gap-1 shrink-0"
-              >
-                <span>तुरंत अगला वाक्य</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          <div
-            className={`p-6 rounded-[28px] border-2 space-y-3 ${
-              highContrast
-                ? 'bg-slate-900 border-cyan-400 text-white'
-                : 'bg-notebook-paper border-ink-900 text-ink-900'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <BookOpen className="w-5 h-5 text-cobalt-600" />
-              <h4 className="text-lg font-black">
-                दीदी का नियम: अंग्रेजी वाक्य का स्वर्णिम सूत्र (Golden Rule)
-              </h4>
-            </div>
-            <p className="text-base font-bold leading-relaxed">
-              हिंदी में हम कहते हैं: <em>&ldquo;मैं (Subject) + सेब (Object) + खाता हूँ (Verb)&rdquo;</em>।<br />
-              लेकिन अंग्रेजी में क्रिया (Verb) बीच में आती है:{' '}
-              <strong className="text-cobalt-700">
-                &ldquo;I (Subject) + eat (Verb) + apples (Object)&rdquo;
-              </strong>!
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: AUXILIARY VERBS */}
-      {activeTab === 'auxiliary' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between px-2">
-            <span className="px-4 py-1.5 rounded-full bg-white border-2 border-ink-900/15 text-sm font-black">
-              अभ्यास {auxIdx + 1} / {AUXILIARY_DRILLS.length}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
-                  const prev = (auxIdx - 1 + AUXILIARY_DRILLS.length) % AUXILIARY_DRILLS.length;
-                  setAuxIdx(prev);
-                  setSelectedAuxOption(null);
-                  setAuxFeedback(null);
-                  setAuxVoiceTranscribed('');
-                  setIsAutoAdvancing(false);
-                  setAvatarState('idle');
-                }}
-                className="!min-h-[46px] !min-w-[46px] p-2.5 rounded-full bg-white border-2 border-ink-900 hover:bg-sunshine-100 flex items-center justify-center"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                onClick={goToNextAux}
-                className="!min-h-[46px] !min-w-[46px] p-2.5 rounded-full bg-white border-2 border-ink-900 hover:bg-sunshine-100 flex items-center justify-center"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            className={`p-6 sm:p-8 rounded-[32px] border-[3px] space-y-6 ${
-              highContrast
-                ? 'bg-slate-950 border-cyan-400 text-white'
-                : 'bg-notebook-paper border-ink-900 shadow-card'
-            }`}
-          >
-            <div className="space-y-3 text-center">
-              <span className="inline-block px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-sunshine-300 text-ink-900 border border-ink-900">
-                Choose the correct auxiliary verb
-              </span>
-              <div className="flex flex-col items-center justify-center gap-3">
-                <h3 className="text-2xl sm:text-4xl font-black">{currentAux.sentencePrompt}</h3>
-                <p className="text-lg font-bold text-chalkboard-800">🇮🇳 {currentAux.sentenceHindi}</p>
-                <SpeechPlayer
-                  text={currentAux.sentencePrompt.replace('___', currentAux.targetWord)}
-                  lang="en-IN"
-                  label="वाक्य सुनें • Listen"
-                  className="!min-h-[44px] !px-4 !py-2 !text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-[24px] bg-lavender-100 border-2 border-ink-900 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="space-y-1 text-center sm:text-left">
-                <span className="text-xs font-black uppercase tracking-wider text-cobalt-700 flex items-center gap-1.5 justify-center sm:justify-start">
-                  <Mic className="w-3.5 h-3.5" />
-                  <span>आवाज से बोलकर उत्तर दें (Speak Option):</span>
-                </span>
-                <p className="text-sm font-bold text-ink-900/80">
-                  माइक दबाकर सही शब्द बोलें (उदा. &ldquo;{currentAux.targetWord}&rdquo;) — बोलते ही ऑटो-चेक होगा!
-                </p>
-                {auxVoiceTranscribed && (
-                  <p className="text-xs font-black text-emerald-700">
-                    पहचाना गया: &ldquo;{auxVoiceTranscribed}&rdquo;
-                  </p>
-                )}
-              </div>
-
-              <WhatsAppVoiceButton
-                onSpeechRecognized={handleAuxVoiceSpeech}
-                lang="en-IN"
-                size="small"
-                label="बोलने के लिए दबाएं"
-                disabled={isAutoAdvancing}
-              />
-            </div>
-
-            <div className="space-y-2.5">
-              <span className="block text-center text-xs font-black opacity-65 uppercase tracking-wider">
-                या सही शब्द चुनें (Tap to Select):
-              </span>
-              <div className="grid grid-cols-3 gap-4 pt-1 max-w-xl mx-auto">
-                {currentAux.options.map((opt) => {
-                  const isSelected = selectedAuxOption === opt;
-                  return (
-                    <button
-                      key={opt}
-                      onClick={() => handleSelectAuxOption(opt)}
-                      disabled={isAutoAdvancing}
-                      className={`min-h-[64px] py-4 px-6 rounded-full font-black text-2xl border-2 transition-all hover:-translate-y-0.5 active:translate-y-0.5 touch-target ${
-                        isSelected
-                          ? opt.toLowerCase() === currentAux.targetWord.toLowerCase()
-                            ? 'bg-sunshine-400 text-ink-900 border-ink-900 shadow-tactile ring-4 ring-sunshine-200'
-                            : 'bg-coral-500 text-white border-ink-900 ring-4 ring-coral-200'
-                          : 'bg-white text-ink-900 border-ink-900 hover:bg-sunshine-100 shadow-sm'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {auxFeedback && (
-              <div
-                className={`p-5 rounded-[24px] border-2 animate-fadeIn ${
-                  auxFeedback.isCorrect
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
-                    : 'bg-blush-100 border-coral-500 text-ink-900'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-black text-lg">
-                  {auxFeedback.isCorrect ? (
-                    <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                  ) : (
-                    <HelpCircle className="w-6 h-6 text-coral-500" />
-                  )}
-                  <span>{auxFeedback.message}</span>
-                </div>
-              </div>
-            )}
-
-            {isAutoAdvancing && (
-              <div className="p-4 rounded-full bg-cobalt-500 text-white flex items-center justify-between shadow-tactile animate-fadeIn px-6">
-                <div className="flex items-center gap-2.5">
-                  <Sparkles className="w-5 h-5 animate-spin text-sunshine-300" />
-                  <span className="font-black text-base">शाबाश! अगला अभ्यास अपने आप आ रहा है...</span>
-                </div>
-                <button
-                  onClick={goToNextAux}
-                  className="!min-h-[40px] px-4 py-1.5 rounded-full bg-sunshine-400 text-ink-900 font-black text-sm hover:bg-sunshine-300 flex items-center gap-1 shrink-0"
-                >
-                  <span>तुरंत आगे बढ़ें</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: VOICE REPEAT */}
-      {activeTab === 'voice' && (
-        <div className="space-y-6">
-          <div
-            className={`p-6 sm:p-8 rounded-[32px] border-[3px] space-y-6 ${
-              highContrast
-                ? 'bg-slate-950 border-emerald-400 text-white'
-                : 'bg-notebook-paper border-ink-900 shadow-card'
-            }`}
-          >
-            <div className="space-y-2">
-              <span className="text-xs font-black uppercase tracking-wider text-chalkboard-800">
-                1. पहले दीदी को सुनें (Listen to Didi):
-              </span>
-              <div className="p-5 rounded-[24px] bg-sunshine-100 border-2 border-ink-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-2xl sm:text-3xl font-black text-ink-900">
-                    &ldquo;{currentSVO.targetSentence}&rdquo;
-                  </h3>
-                  <p className="text-base font-extrabold text-chalkboard-800 mt-1">
-                    🇮🇳 {currentSVO.hindiSentence}
-                  </p>
-                  <p className="text-xs text-ink-900/65 font-mono font-bold mt-0.5">
-                    उच्चारण: {currentSVO.phoneticHindi}
-                  </p>
-                </div>
-
-                <SpeechPlayer
-                  text={currentSVO.targetSentence}
-                  label="दीदी से सुनें (Listen)"
-                  lang="en-IN"
-                  femaleVoice={true}
-                  size="large"
-                  className="shrink-0"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-4 pt-2">
-              <span className="text-xs font-black uppercase tracking-wider text-cobalt-700">
-                2. अब माइक दबाकर दोहराएँ (Tap &amp; Speak into Microphone):
-              </span>
-
-              <textarea
-                rows={2}
-                value={spokenAttempt}
-                onChange={(e) => setSpokenAttempt(e.target.value)}
-                placeholder="यहाँ दोहराकर बोलें या लिखें... (उदा. I eat fresh apples)"
-                className="w-full p-4 rounded-2xl border-2 border-ink-900 bg-white text-lg font-bold focus:outline-none focus:ring-4 focus:border-cobalt-500 focus:ring-cobalt-100"
-              />
-
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <WhatsAppVoiceButton
-                    onSpeechRecognized={(spoken) => {
-                      setSpokenAttempt(spoken);
-                      handleEvaluateVoice(spoken);
-                    }}
-                    disabled={isEvaluatingVoice}
-                  />
-                  <span className="text-sm font-black opacity-80">
-                    माइक दबाकर बोलें (Tap to Speak)
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => handleEvaluateVoice()}
-                  disabled={isEvaluatingVoice || !spokenAttempt.trim()}
-                  className={`w-full sm:w-auto px-8 py-3.5 rounded-full font-black text-lg min-h-[56px] flex items-center justify-center gap-2 transition-all ${
-                    isEvaluatingVoice || !spokenAttempt.trim()
-                      ? 'opacity-40 cursor-not-allowed bg-cream-300 text-ink-900/50'
-                      : 'bg-ink-900 text-white hover:bg-cobalt-600 shadow-tactile'
-                  }`}
-                >
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span>{isEvaluatingVoice ? 'जाँच रहे हैं...' : 'मेरी आवाज जाँचें (Check Voice)'}</span>
-                </button>
-              </div>
-            </div>
-
-            {voiceEvaluation && (
-              <div
-                className={`p-6 rounded-[24px] border-2 space-y-4 animate-fadeIn ${
-                  voiceEvaluation.isSuccess
-                    ? 'bg-emerald-50 border-emerald-500 text-ink-900'
-                    : 'bg-sunshine-50 border-sunshine-500 text-ink-900'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-lg ${
-                        voiceEvaluation.accuracy >= 75 ? 'bg-chalkboard-800' : 'bg-coral-500'
-                      }`}
-                    >
-                      {voiceEvaluation.accuracy}%
-                    </div>
-                    <div>
-                      <h4 className="text-lg font-black">
-                        Clarity Score: {voiceEvaluation.accuracy}% Match
-                      </h4>
-                      <p className="text-sm font-bold opacity-85">{voiceEvaluation.feedbackHindi}</p>
-                    </div>
-                  </div>
-
-                  {voiceEvaluation.isSuccess && (
-                    <span className="px-3.5 py-1.5 rounded-full bg-sunshine-400 text-ink-900 font-black text-xs flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      +15 Points
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {voiceEvaluation.wordStatus?.map((w: any, idx: number) => (
-                    <span
-                      key={idx}
-                      className={`px-3.5 py-1 rounded-full text-sm font-black border ${
-                        w.matched
-                          ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
-                          : 'bg-blush-100 text-coral-600 border-coral-300'
-                      }`}
-                    >
-                      {w.matched ? '✓' : '✗'} {w.word}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Transition Banner */}
-      <div
-        className={`p-6 sm:p-8 rounded-[32px] border-2 flex flex-col sm:flex-row items-center justify-between gap-6 transition-all ${
-          highContrast
-            ? 'bg-slate-900 border-emerald-400 text-white'
-            : 'bg-cobalt-500 text-white border-ink-900 shadow-tactile-lg'
-        }`}
-      >
-        <div className="space-y-1 text-center sm:text-left">
-          <span className="px-3.5 py-1 rounded-full text-xs font-black bg-white/20 uppercase tracking-wider">
-            Next Milestone &bull; अगला कदम
-          </span>
-          <h3 className="text-2xl font-black">Ready for Everyday Conversations? (Level 1)</h3>
-          <p className="text-base text-white/90 max-w-xl font-semibold">
-            बुनियादी व्याकरण समझने के बाद अब सब्जी मंडी, डॉक्टर क्लिनिक और रिश्तेदारों के WhatsApp संदेशों में अभ्यास करें!
-          </p>
-        </div>
-
-        <Link
-          href="/scenarios"
-          className="px-7 py-4 rounded-full bg-sunshine-400 text-ink-900 hover:bg-sunshine-300 font-black text-base min-h-[54px] flex items-center gap-2 shadow-tactile border-2 border-ink-900 shrink-0"
-        >
-          <span>Explore Scenarios</span>
-          <ArrowRight className="w-5 h-5" />
-        </Link>
+function Count({ at, of, move }: { at: number; of: number; move: (n: number) => void }) {
+  const { t } = useAccessibility();
+  return (
+    <div className="row apart">
+      <p className="muted">{t(`वाक्य ${at + 1}, कुल ${of}`, `Sentence ${at + 1} of ${of}`)}</p>
+      <div className="row">
+        <button type="button" className="btn plain" onClick={() => move(-1)}>{t('पिछला', 'Back')}</button>
+        <button type="button" className="btn plain" onClick={() => move(1)}>{t('अगला', 'Next')}</button>
       </div>
     </div>
   );
+}
+
+const ROLE: Record<string, { hi: string; en: string }> = {
+  subject: { hi: 'कौन', en: 'who' },
+  verb: { hi: 'काम', en: 'action' },
+  auxiliary: { hi: 'मददगार', en: 'helper' },
+  object: { hi: 'क्या', en: 'what' },
+};
+
+function Build({ done }: { done: () => void }) {
+  const { t } = useAccessibility();
+  const [at, setAt] = useState(0);
+  const x = SVO_CHALLENGES[at];
+  const [placed, setPlaced] = useState<string[]>([]);
+  const [result, setResult] = useState<'' | 'right' | 'wrong'>('');
+  const [heard, setHeard] = useState('');
+  const move = (by: number) => { setAt((n) => (n + by + SVO_CHALLENGES.length) % SVO_CHALLENGES.length); clear(); };
+  const clear = () => { setPlaced([]); setResult(''); setHeard(''); };
+  const token = (id: string) => x.tokens.find((k) => k.id === id)!;
+
+  const judge = (sentence: string) => {
+    const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\bhe\b/g, 'she').trim();
+    const ok = plain(sentence) === plain(x.targetSentence);
+    setResult(ok ? 'right' : 'wrong');
+    if (ok) record({ action: 'evaluate_svo', exerciseId: x.id, constructedSentence: sentence, targetSentence: x.targetSentence });
+  };
+  const put = (id: string) => {
+    const next = [...placed, id];
+    setPlaced(next);
+    if (next.length === x.tokens.length) judge(next.map((i) => token(i).text).join(' '));
+    else setResult('');
+  };
+  const spoken = (text: string) => {
+    setHeard(text);
+    const missed = compareWords(x.targetSentence, text).filter((w) => !w.said).length;
+    if (missed <= (x.targetSentence.split(' ').length > 3 ? 1 : 0)) {
+      const order = ['subject', 'auxiliary', 'verb', 'object'];
+      setPlaced([...x.tokens].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)).map((k) => k.id));
+      judge(x.targetSentence);
+    } else setResult('wrong');
+  };
+
+  return (
+    <div className="stack narrow">
+      <Count at={at} of={SVO_CHALLENGES.length} move={move} />
+      {result === 'right' ? (
+        <Pair big en={x.targetSentence} hi={x.hindiSentence} read={x.phoneticHindi} />
+      ) : (
+        <>
+          <div>
+            <div className="slot" aria-label={t('आपका वाक्य', 'Your sentence')}>
+              {placed.length === 0 && <span className="muted">{t('नीचे से शब्द दबाइए', 'Press the words below')}</span>}
+              {placed.map((id) => (
+                <button key={id} type="button" className="tile" lang="en" onClick={() => { setPlaced(placed.filter((p) => p !== id)); setResult(''); }} aria-label={`${token(id).text}, ${t('हटाइए', 'remove')}`}>
+                  {token(id).text}
+                </button>
+              ))}
+            </div>
+            <p className="lead" lang="hi" style={{ paddingTop: '0.5rem' }}>{x.hindiSentence}</p>
+          </div>
+          <div className="row">
+            {x.tokens.filter((k) => !placed.includes(k.id)).map((k) => (
+              <button key={k.id} type="button" className="tile" lang="en" onClick={() => put(k.id)}>
+                {k.text}
+                <small lang={t('hi', 'en')}>{t(ROLE[k.role].hi, ROLE[k.role].en)}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div aria-live="polite">
+        {result && (
+          <div className="didi">
+            <p className="who">{t('आरती दीदी', 'Aarti Didi')}</p>
+            {heard && <p>{t('मैंने सुना: ', 'I heard: ')}<span lang="en">{heard}</span></p>}
+            <p>{result === 'right' ? t('बिल्कुल ठीक।', 'That is right.') : t('क्रम थोड़ा बदलिए।', 'Change the order a little.')}</p>
+            <p lang="hi">{result === 'right' ? x.ruleExplanationHindi : x.hintHindi}</p>
+          </div>
+        )}
+      </div>
+      {result === 'right' ? (
+        <div className="row">
+          <button type="button" className="btn" onClick={() => (at === SVO_CHALLENGES.length - 1 ? done() : move(1))}>{at === SVO_CHALLENGES.length - 1 ? t('दूसरा कदम', 'Step 2') : t('अगला वाक्य', 'Next sentence')}</button>
+          <button type="button" className="btn plain" onClick={clear}>{t('फिर से बनाइए', 'Do it again')}</button>
+        </div>
+      ) : (
+        <>
+          {result === 'wrong' && <button type="button" className="btn plain" style={{ justifySelf: 'start' }} onClick={clear}>{t('फिर से शुरू कीजिए', 'Start again')}</button>}
+          <SpeakBox compact typing={false} onSaid={spoken} prompt={t('या पूरा वाक्य बोल दीजिए', 'Or say the whole sentence')} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Pick({ done }: { done: () => void }) {
+  const { t } = useAccessibility();
+  const [at, setAt] = useState(0);
+  const d = AUXILIARY_DRILLS[at];
+  const [chose, setChose] = useState('');
+  const right = chose === d.targetWord;
+  const move = (by: number) => { setAt((n) => (n + by + AUXILIARY_DRILLS.length) % AUXILIARY_DRILLS.length); setChose(''); };
+  const choose = (word: string) => {
+    setChose(word);
+    if (word === d.targetWord) record({ action: 'evaluate_auxiliary', drillId: d.id, chosenWord: word, targetWord: d.targetWord });
+  };
+  const spoken = (text: string) => {
+    const words = text.toLowerCase().replace(/[^a-z ]/g, '').split(/\s+/);
+    choose(d.options.find((o) => words.includes(o)) || text);
+  };
+  return (
+    <div className="stack narrow">
+      <Count at={at} of={AUXILIARY_DRILLS.length} move={move} />
+      <Pair big listen={right} en={right ? d.sentencePrompt.replace('___', d.targetWord) : d.sentencePrompt.replace('___', '____')} hi={d.sentenceHindi} />
+      <div className="opts">
+        {d.options.map((o) => (
+          <button key={o} type="button" className="opt" lang="en" disabled={right} data-is={chose === o ? (right ? 'right' : 'wrong') : right && o === d.targetWord ? 'right' : undefined} onClick={() => choose(o)}>{o}</button>
+        ))}
+      </div>
+      <div aria-live="polite">
+        {chose && (
+          <div className="didi">
+            <p className="who">{t('आरती दीदी', 'Aarti Didi')}</p>
+            <p>{right ? t('बिल्कुल ठीक।', 'That is right.') : t(`“${chose}” यहाँ नहीं बैठता।`, `“${chose}” does not fit here.`)}</p>
+            <p lang="hi">{d.explanationHindi}</p>
+          </div>
+        )}
+      </div>
+      {right ? (
+        <button type="button" className="btn" style={{ justifySelf: 'start' }} onClick={() => (at === AUXILIARY_DRILLS.length - 1 ? done() : move(1))}>{at === AUXILIARY_DRILLS.length - 1 ? t('तीसरा कदम', 'Step 3') : t('अगला वाक्य', 'Next sentence')}</button>
+      ) : (
+        <SpeakBox compact typing={false} onSaid={spoken} prompt={t('या सही शब्द बोलिए', 'Or say the right word')} />
+      )}
+    </div>
+  );
+}
+
+function SayIt() {
+  const { t } = useAccessibility();
+  const [at, setAt] = useState(0);
+  const x = SVO_CHALLENGES[at];
+  const [said, setSaid] = useState('');
+  const move = (by: number) => { setAt((n) => (n + by + SVO_CHALLENGES.length) % SVO_CHALLENGES.length); setSaid(''); };
+  return (
+    <div className="stack narrow">
+      <Count at={at} of={SVO_CHALLENGES.length} move={move} />
+      <Pair big en={x.targetSentence} hi={x.hindiSentence} read={x.phoneticHindi} />
+      {said ? (
+        <>
+          <WordLine target={x.targetSentence} said={said} />
+          <div className="row">
+            <button type="button" className="btn" onClick={() => setSaid('')}>{t('फिर से बोलिए', 'Say it again')}</button>
+            <button type="button" className="btn plain" onClick={() => move(1)}>{t('अगला वाक्य', 'Next sentence')}</button>
+          </div>
+        </>
+      ) : (
+        <SpeakBox onSaid={(text) => { setSaid(text); record({ action: 'evaluate_voice', targetSentence: x.targetSentence, userSpoken: text }); }} prompt={t('पहले सुनिए, फिर दबाकर बोलिए', 'Listen first, then press and speak')} />
+      )}
+      <p><Link className="link" href="/scenarios">{t('अब किसी से बात कीजिए', 'Now talk with someone')}</Link></p>
+    </div>
+  );
+}
+
+function Read() {
+  const { t } = useAccessibility();
+  return (
+    <div className="stack lg narrow">
+      {LEVEL_0_LESSONS.map((l) => (
+        <section key={l.id} className="stack">
+          <div>
+            <h2>{t(l.titleHindi, l.title)}</h2>
+            <p className="muted">{t(l.summaryHindi, l.summary)}</p>
+          </div>
+          <p className="formula">{t(l.formulaHindi, l.formula)}</p>
+          {l.rules.map((r, i) => (
+            <div key={i} className="stack sm">
+              <p>{t(r.ruleHindi, r.ruleEnglish)}</p>
+              <Example text={r.example} read={r.exampleHindi} />
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Lesson examples are stored as "I am ready. (मैं तैयार हूँ।)" with the sound after a dot. */
+function Example({ text, read }: { text: string; read: string }) {
+  const [, en, hi] = text.match(/^(.*?)\s*\(([^)]*[\u0900-\u097F][^)]*)\)\s*$/) || [null, text, null];
+  const sound = read.includes('•') ? read.split('•').pop()!.trim() : read;
+  return <Pair en={en || text} hi={hi || sound} read={hi ? sound : null} />;
 }

@@ -1,107 +1,95 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-type FontSize = 'normal' | 'large' | 'extra-large';
+export type TextSize = 'normal' | 'large' | 'extra-large';
+export type Lang = 'hi' | 'en';
+export type Theme = 'auto' | 'light' | 'dark';
 
-interface AccessibilityContextType {
-  fontSize: FontSize;
-  setFontSize: (size: FontSize) => void;
+interface Settings {
+  lang: Lang;
+  theme: Theme;
+  fontSize: TextSize;
   highContrast: boolean;
-  setHighContrast: (enabled: boolean) => void;
   soundSpeed: number;
-  setSoundSpeed: (speed: number) => void;
-  toggleContrast: () => void;
-  cycleFontSize: () => void;
 }
 
-const AccessibilityContext = createContext<AccessibilityContextType | undefined>(undefined);
+const START: Settings = { lang: 'hi', theme: 'auto', fontSize: 'normal', highContrast: false, soundSpeed: 0.85 };
+const KEY = 'bolo_settings';
+
+interface Ctx extends Settings {
+  set: (change: Partial<Settings>) => void;
+  /** Picks the Hindi or the English words for the interface. */
+  t: (hi: string, en: string) => string;
+  /** Shows a short message at the bottom of the screen. */
+  tell: (message: string) => void;
+}
+
+const Context = createContext<Ctx | undefined>(undefined);
 
 export function AccessibilityProvider({ children }: { children: React.ReactNode }) {
-  const [fontSize, setFontSize] = useState<FontSize>('normal');
-  const [highContrast, setHighContrast] = useState(false);
-  const [soundSpeed, setSoundSpeed] = useState(0.85); // Gentle senior-friendly default
+  const [s, setS] = useState<Settings>(START);
+  const [toast, setToast] = useState('');
 
   useEffect(() => {
-    const saved = localStorage.getItem('linguaflow_a11y');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.fontSize) setFontSize(parsed.fontSize);
-        if (parsed.highContrast !== undefined) setHighContrast(parsed.highContrast);
-        if (parsed.soundSpeed) setSoundSpeed(parsed.soundSpeed);
-      } catch (e) {
-        // ignore
-      }
+    let next = { ...START };
+    try {
+      const old = localStorage.getItem('linguaflow_a11y');
+      if (old) next = { ...next, ...JSON.parse(old), highContrast: false };
+      const saved = localStorage.getItem(KEY);
+      if (saved) next = { ...next, ...JSON.parse(saved) };
+    } catch {
+      // keep the defaults
     }
+    const asked = new URLSearchParams(window.location.search).get('ui');
+    if (asked === 'en' || asked === 'hi') next.lang = asked;
+    setS(next);
   }, []);
 
-  const updateSettings = (newSettings: { fontSize?: FontSize; highContrast?: boolean; soundSpeed?: number }) => {
-    const updated = {
-      fontSize: newSettings.fontSize ?? fontSize,
-      highContrast: newSettings.highContrast ?? highContrast,
-      soundSpeed: newSettings.soundSpeed ?? soundSpeed,
+  useEffect(() => {
+    const root = document.documentElement;
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    const paint = () => {
+      root.dataset.theme = s.theme === 'auto' ? (dark.matches ? 'dark' : 'light') : s.theme;
+      root.dataset.text = s.fontSize;
+      root.dataset.contrast = s.highContrast ? 'more' : 'normal';
+      root.lang = s.lang;
     };
-    localStorage.setItem('linguaflow_a11y', JSON.stringify(updated));
-  };
+    paint();
+    dark.addEventListener('change', paint);
+    return () => dark.removeEventListener('change', paint);
+  }, [s]);
 
-  const handleSetFontSize = (size: FontSize) => {
-    setFontSize(size);
-    updateSettings({ fontSize: size });
-  };
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 4500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
-  const handleSetHighContrast = (val: boolean) => {
-    setHighContrast(val);
-    updateSettings({ highContrast: val });
-  };
+  const set = useCallback((change: Partial<Settings>) => {
+    setS((now) => {
+      const next = { ...now, ...change };
+      try {
+        localStorage.setItem(KEY, JSON.stringify(next));
+      } catch {
+        // private window: the setting lasts for this visit
+      }
+      return next;
+    });
+  }, []);
 
-  const handleSetSoundSpeed = (val: number) => {
-    setSoundSpeed(val);
-    updateSettings({ soundSpeed: val });
-  };
-
-  const toggleContrast = () => {
-    handleSetHighContrast(!highContrast);
-  };
-
-  const cycleFontSize = () => {
-    if (fontSize === 'normal') handleSetFontSize('large');
-    else if (fontSize === 'large') handleSetFontSize('extra-large');
-    else handleSetFontSize('normal');
-  };
-
-  let fontClass = 'text-base';
-  if (fontSize === 'large') fontClass = 'text-lg';
-  if (fontSize === 'extra-large') fontClass = 'text-xl';
+  const t = useCallback((hi: string, en: string) => (s.lang === 'hi' ? hi : en), [s.lang]);
 
   return (
-    <AccessibilityContext.Provider
-      value={{
-        fontSize,
-        setFontSize: handleSetFontSize,
-        highContrast,
-        setHighContrast: handleSetHighContrast,
-        soundSpeed,
-        setSoundSpeed: handleSetSoundSpeed,
-        toggleContrast,
-        cycleFontSize,
-      }}
-    >
-      <div
-        className={`min-h-screen ${
-          highContrast ? 'bg-slate-950 text-amber-100 high-contrast' : 'bg-transparent text-ink-900'
-        } ${fontClass} transition-colors duration-200`}
-      >
-        {children}
-      </div>
-    </AccessibilityContext.Provider>
+    <Context.Provider value={{ ...s, set, t, tell: setToast }}>
+      {children}
+      <div aria-live="polite">{toast && <p className="toast">{toast}</p>}</div>
+    </Context.Provider>
   );
 }
 
 export function useAccessibility() {
-  const context = useContext(AccessibilityContext);
-  if (!context) {
-    throw new Error('useAccessibility must be used within an AccessibilityProvider');
-  }
+  const context = useContext(Context);
+  if (!context) throw new Error('useAccessibility must be used within an AccessibilityProvider');
   return context;
 }

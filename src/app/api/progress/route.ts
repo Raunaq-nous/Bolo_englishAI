@@ -69,6 +69,33 @@ export async function GET(request: NextRequest) {
       0
     );
 
+    // What was really practised on each of the last seven days, oldest first (India time)
+    const day = (d: Date) => new Date(d.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    const now = Date.now();
+    const days = Array.from({ length: 7 }, (_, i) => day(new Date(now - (6 - i) * 86400000)));
+    const since = new Date(now - 7 * 86400000);
+    const [spoken, practised] = await Promise.all([
+      prisma.message.findMany({
+        where: { sender: 'USER', createdAt: { gte: since }, session: { userId: user.id } },
+        select: { createdAt: true },
+      }),
+      prisma.auditLog.findMany({
+        where: {
+          userId: user.id,
+          timestamp: { gte: since },
+          action: {
+            in: ['TRANSLATE_PRACTICE_VERIFY', 'LISTEN_AND_REPEAT_COMPLETED', 'GRAMMAR_QUIZ_COMPLETED', 'RULE_PRACTICE_COMPLETED', 'FIRST_STEPS_COMPLETED'],
+          },
+        },
+        select: { timestamp: true },
+      }),
+    ]);
+    const tally: Record<string, number> = {};
+    for (const at of [...spoken.map((m) => m.createdAt), ...practised.map((a) => a.timestamp)]) {
+      tally[day(at)] = (tally[day(at)] || 0) + 1;
+    }
+    const week = days.map((date) => ({ date, count: tally[date] || 0 }));
+
     // Calculate level (1 level per 200 points)
     const level = Math.max(1, Math.floor(user.totalPoints / 200) + 1);
     const nextLevelPoints = level * 200;
@@ -89,6 +116,9 @@ export async function GET(request: NextRequest) {
         dailyGoalMinutes: 15,
         todayMinutesSpent: Math.min(15, totalSessions * 5 + 3),
         curriculumProgress: user.curriculumProgress || [],
+        isTrial: !authUser,
+        week,
+        todayCount: week[6].count,
       },
       recentSessions: user.sessions.slice(0, 5),
     });

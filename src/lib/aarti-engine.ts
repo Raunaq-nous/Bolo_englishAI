@@ -51,6 +51,22 @@ export function detectHinglish(text: string): string[] {
   return detected;
 }
 
+// Words we leave alone: English speakers in India use them too, or they have two meanings.
+const LEAVE = new Set(['bhaiya', 'namaste', 'beta', 'beti', 'kal', 'kam', 'bhool', 'samajh', 'bohot', 'jyada', 'theek']);
+
+/** Puts the English word in place of a Hindi one inside an English sentence. */
+export function swapHinglish(text: string) {
+  const words: { said: string; en: string }[] = [];
+  const out = text.replace(/[a-z]+/gi, (word) => {
+    const entry = HINGLISH_DICTIONARY[word.toLowerCase()];
+    if (!entry || LEAVE.has(word.toLowerCase())) return word;
+    const en = entry.en.split(' / ')[0];
+    words.push({ said: word, en });
+    return en;
+  });
+  return { text: out, words };
+}
+
 /**
  * Intelligent Aarti Didi dialogue generator with Indian English cadence, warmth, and supportive Hindi coaching
  */

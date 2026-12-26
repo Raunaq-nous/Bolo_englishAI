@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { greet } from '@/lib/greet';
 import { extractAuthUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,7 @@ export async function GET(
     });
 
     if (!session) {
+      const learner = await prisma.user.findUnique({ where: { id: targetUserId }, select: { name: true } });
       session = await prisma.conversationSession.create({
         data: {
           userId: targetUserId,
@@ -57,8 +59,8 @@ export async function GET(
           messages: {
             create: {
               sender: 'AI',
-              text: scenario.starterAudioText,
-              hindiTranslation: scenario.starterAudioHindi,
+              text: greet(scenario.starterAudioText, learner?.name),
+              hindiTranslation: greet(scenario.starterAudioHindi, learner?.name),
             },
           },
         },

@@ -9,6 +9,7 @@ import {
   analyzeEnglishMistakes,
   getOralChallenges,
 } from '@/lib/translate-engine';
+import { listen } from '@/lib/listen';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,11 +37,35 @@ export async function GET(request: NextRequest) {
 }
 
 const translateCoachSchema = z.object({
-  action: z.enum(['translate', 'verify']),
+  action: z.enum(['translate', 'verify', 'listen']),
   hindiText: z.string().min(1, 'Hindi or Hinglish input is required'),
   targetEnglish: z.string().optional(),
   userAttempt: z.string().optional(),
 });
+
+async function award(request: NextRequest, ip: string, details: Record<string, unknown>) {
+  try {
+    const id =
+      extractAuthUser(request)?.userId ??
+      (await prisma.user.findFirst({ where: { email: 'shanti.devi@boloenglish.com' } }))?.id;
+    if (!id) return;
+    await prisma.user.update({
+      where: { id },
+      data: { totalPoints: { increment: 20 }, lastActiveDate: new Date() },
+    });
+    await prisma.auditLog.create({
+      data: {
+        userId: id,
+        action: 'TRANSLATE_PRACTICE_VERIFY',
+        resource: 'translate-coach',
+        ipAddress: ip,
+        details: JSON.stringify(details),
+      },
+    });
+  } catch (dbErr) {
+    console.warn('Could not record practice points:', dbErr);
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -74,6 +99,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Free talk: one spoken sentence, in Hindi or English, with nothing to compare it to
+    if (action === 'listen') {
+      const answer = listen(sanitizedHindi);
+      if (answer.kind !== 'unknown') await award(request, ip, { said: sanitizedHindi.substring(0, 50), kind: answer.kind });
+      return NextResponse.json({ success: true, answer, pointsAwarded: answer.kind === 'unknown' ? 0 : 20 });
+    }
+
     // MODE 2: Verify user's English attempt & diagnose all mistakes
     if (action === 'verify') {
       if (!userAttempt || userAttempt.trim().length === 0) {
@@ -92,43 +124,11 @@ export async function POST(request: NextRequest) {
         userAttempt: sanitizedAttempt,
       });
 
-      // Identify user for progress award
-      const authUser = extractAuthUser(request);
-      let targetUserId = authUser?.userId;
-      if (!targetUserId) {
-        const defaultUser = await prisma.user.findFirst({
-          where: { email: 'shanti.devi@boloenglish.com' },
-        });
-        targetUserId = defaultUser?.id;
-      }
-
-      if (targetUserId) {
-        try {
-          await prisma.user.update({
-            where: { id: targetUserId },
-            data: {
-              totalPoints: { increment: 20 },
-              lastActiveDate: new Date(),
-            },
-          });
-
-          await prisma.auditLog.create({
-            data: {
-              userId: targetUserId,
-              action: 'TRANSLATE_PRACTICE_VERIFY',
-              resource: 'translate-coach',
-              ipAddress: ip,
-              details: JSON.stringify({
-                hindi: sanitizedHindi.substring(0, 50),
-                score: verification.score,
-                mistakesCount: verification.mistakes.length,
-              }),
-            },
-          });
-        } catch (dbErr) {
-          console.warn('Could not record user practice points:', dbErr);
-        }
-      }
+      await award(request, ip, {
+        hindi: sanitizedHindi.substring(0, 50),
+        score: verification.score,
+        mistakesCount: verification.mistakes.length,
+      });
 
       return NextResponse.json({
         success: true,

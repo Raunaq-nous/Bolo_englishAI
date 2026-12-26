@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { greet } from '@/lib/greet';
 import { extractAuthUser } from '@/lib/auth';
 import { rateLimit } from '@/lib/rate-limit';
 import { sanitizeString } from '@/lib/security';
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Conversation session not found' }, { status: 404 });
     }
 
+    // A signed-in learner's talk belongs to them alone; the shared trial talk belongs to the demo learner
+    const caller = extractAuthUser(request)?.userId;
+    const isTrial = session.user.email === 'shanti.devi@boloenglish.com';
+    if (session.userId !== caller && !isTrial) {
+      return NextResponse.json({ error: 'Conversation session not found' }, { status: 404 });
+    }
+
     // Generate Aarti Didi coaching
     const coaching = generateAartiCoaching({
       scenarioSlug: session.scenario?.slug || scenarioSlug,
@@ -75,8 +83,8 @@ export async function POST(request: NextRequest) {
       data: {
         sessionId,
         sender: 'AI',
-        text: coaching.reply,
-        hindiTranslation: coaching.hindiTranslation,
+        text: greet(coaching.reply, session.user.name),
+        hindiTranslation: greet(coaching.hindiTranslation, session.user.name),
       },
     });
 

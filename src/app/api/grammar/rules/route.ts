@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { extractAuthUser } from '@/lib/auth';
 import { GOLDEN_RULES, GRAMMAR_STAGES } from '@/lib/golden-rules-curriculum';
 
 export async function GET(req: NextRequest) {
@@ -98,15 +99,20 @@ export async function POST(req: NextRequest) {
       if (isCorrect) {
         pointsAwarded = 25;
         try {
+          const signedIn = extractAuthUser(req)?.userId;
           const user = await prisma.user.findFirst({
-            where: { email: 'shanti.devi@boloenglish.com' },
+            where: signedIn ? { id: signedIn } : { email: 'shanti.devi@boloenglish.com' },
           });
           if (user) {
             await prisma.user.update({
               where: { id: user.id },
               data: {
                 totalPoints: { increment: pointsAwarded },
+                lastActiveDate: new Date(),
               },
+            });
+            await prisma.auditLog.create({
+              data: { userId: user.id, action: 'RULE_PRACTICE_COMPLETED', resource: 'grammar', details: JSON.stringify({ ruleId, questionId }) },
             });
           }
         } catch (dbErr) {
