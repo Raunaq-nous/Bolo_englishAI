@@ -24,8 +24,11 @@ export function Mark() {
   );
 }
 
+/** The address without a closing slash, so it matches the links whichever way the site is served. */
+const usePath = () => usePathname().replace(/index\.html$/, '').replace(/(.)\/$/, '$1');
+
 function useHere() {
-  const path = usePathname();
+  const path = usePath();
   return (tab: (typeof TABS)[number]) =>
     tab.has.some((p) => (p === '/' ? path === '/' : path === p || path.startsWith(`${p}/`))) ? ('page' as const) : undefined;
 }
@@ -93,7 +96,7 @@ const SECTIONS = {
 
 export function SubTabs({ of }: { of: keyof typeof SECTIONS }) {
   const { t } = useAccessibility();
-  const path = usePathname();
+  const path = usePath();
   return (
     <nav className="sub" aria-label={t('इस हिस्से में', 'In this section')}>
       {SECTIONS[of].map((s) => (

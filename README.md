@@ -55,6 +55,14 @@ Then open http://localhost:3000.
 
 To look around without an account, use the two sample buttons on the sign-in page. They are open to everyone, so keep private things out of them.
 
+## The copy to try
+
+`demo/build.mjs` makes a version of the same screens that runs with no server. It is the one on [the portfolio](https://raunaq-nous.github.io/raunaq-portfolio/work/bolo-english/). It keeps everything in memory and forgets it when the tab closes.
+
+```bash
+node demo/build.mjs ./out-demo
+```
+
 ## Test it
 
 ```bash

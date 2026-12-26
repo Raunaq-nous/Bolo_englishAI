@@ -84,7 +84,7 @@ export default function MyWordsPage() {
   const shown = (words || []).filter(
     (w) =>
       (level === 'all' || (w.difficulty || 'BEGINNER').toLowerCase() === level) &&
-      (kind === 'All' || w.category.toLowerCase() === kind.toLowerCase()) &&
+      (kind === 'All' || w.category.toLowerCase().includes(kind.toLowerCase())) &&
       (!q || `${w.word} ${w.hindiMeaning} ${w.exampleSentence || ''}`.toLowerCase().includes(q))
   );
   const change = (key: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: e.target.value });
