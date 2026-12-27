@@ -55,6 +55,14 @@ Then open http://localhost:3000.
 
 To look around without an account, use the two sample buttons on the sign-in page. They are open to everyone, so keep private things out of them.
 
+## Put it on Vercel
+
+1. Under Settings, Git, connect this repository, with `main` as the production branch.
+2. Under Environment Variables, add `JWT_SECRET`: a long random value. Without it, sign-in is not safe.
+3. Push to `main`. Changing the branch in settings does not build anything until the next push.
+
+On Vercel the database is a temporary file, so new accounts are lost now and then. A real launch needs a database that lasts.
+
 ## The copy to try
 
 `demo/build.mjs` makes a version of the same screens that runs with no server. It is the one on [the portfolio](https://raunaq-nous.github.io/raunaq-portfolio/work/bolo-english/). It keeps everything in memory and forgets it when the tab closes.
