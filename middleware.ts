@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const token = request.cookies.get('linguaflow_token')?.value;
+  const token = request.cookies.get('bolo_token')?.value;
 
   // Clone headers for response
   const response = NextResponse.next();

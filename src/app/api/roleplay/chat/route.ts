@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { rateLimit } from '@/lib/rate-limit';
 import { sanitizeString } from '@/lib/security';
 import { replyAbroad } from '@/lib/abroad';
+import { generateOpenRouterRoleplayReply } from '@/lib/openrouter';
 
 const roleplaySchema = z.object({
   scenarioId: z.string().default('general'),
@@ -37,10 +38,13 @@ export async function POST(request: NextRequest) {
     const { scenarioId, character } = parsed.data;
     const userMessage = sanitizeString(parsed.data.message);
 
-    const { reply: assistantReply, supportiveCoaching, speechClarityScore } = replyAbroad(scenarioId, userMessage);
+    const live = await generateOpenRouterRoleplayReply({ scenarioId, character, message: userMessage });
+    const aiProvider: 'openrouter' | 'heuristic' = live ? 'openrouter' : 'heuristic';
+    const { reply: assistantReply, supportiveCoaching, speechClarityScore } = live ?? replyAbroad(scenarioId, userMessage);
 
     return NextResponse.json({
       success: true,
+      aiProvider,
       reply: assistantReply,
       character,
       speechClarityScore,

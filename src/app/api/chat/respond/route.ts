@@ -6,6 +6,7 @@ import { extractAuthUser } from '@/lib/auth';
 import { rateLimit } from '@/lib/rate-limit';
 import { sanitizeString } from '@/lib/security';
 import { generateAartiCoaching } from '@/lib/aarti-engine';
+import { generateOpenRouterAartiReply } from '@/lib/openrouter';
 
 const respondSchema = z.object({
   sessionId: z.string().min(1, 'Session ID is required'),
@@ -59,12 +60,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Conversation session not found' }, { status: 404 });
     }
 
-    // Generate Aarti Didi coaching
-    const coaching = generateAartiCoaching({
+    // Generate Aarti Didi coaching (OpenRouter default when configured, deterministic fallback otherwise)
+    const fallbackCoaching = generateAartiCoaching({
       scenarioSlug: session.scenario?.slug || scenarioSlug,
       characterName: session.scenario?.characterName || characterName,
       userText: rawUserMessage,
     });
+    const liveCoaching = await generateOpenRouterAartiReply({
+      scenarioSlug: session.scenario?.slug || scenarioSlug,
+      characterName: session.scenario?.characterName || characterName,
+      userText: rawUserMessage,
+    });
+    const aiProvider: 'openrouter' | 'heuristic' = liveCoaching ? 'openrouter' : 'heuristic';
+    const coaching = liveCoaching
+      ? {
+          ...fallbackCoaching,
+          reply: liveCoaching.reply,
+          hindiTranslation: liveCoaching.hindiTranslation || fallbackCoaching.hindiTranslation,
+          correction: liveCoaching.correction,
+          explanationHindi: liveCoaching.explanationHindi ?? fallbackCoaching.explanationHindi,
+          clarityScore: liveCoaching.clarityScore,
+        }
+      : fallbackCoaching;
 
     // Save User Message with gentle correction card details
     const userMsgRecord = await prisma.message.create({
@@ -99,6 +116,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      aiProvider,
       reply: aiMsgRecord.text,
       hindiTranslation: aiMsgRecord.hindiTranslation,
       clarityScore: coaching.clarityScore,
