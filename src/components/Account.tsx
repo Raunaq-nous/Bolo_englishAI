@@ -26,7 +26,6 @@ export default function Account({ isNew = false }: { isNew?: boolean }) {
         setProblem(res.status === 401 ? t('ईमेल या पासवर्ड ठीक नहीं है।', 'The email or password is not right.') : t('खाता नहीं खुला। जाँचकर फिर कोशिश कीजिए।', d.error || 'That did not work. Check and try again.'));
         return;
       }
-      if (d.token) localStorage.setItem('auth_token', d.token);
       if (d.user) localStorage.setItem('user', JSON.stringify(d.user));
       router.push(d.user?.role === 'ADMIN' ? '/admin' : '/dashboard');
       router.refresh();
