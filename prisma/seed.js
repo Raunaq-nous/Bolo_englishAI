@@ -4,23 +4,38 @@ const bcrypt = require('bcryptjs');
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DESTRUCTIVE_SEED !== 'true') {
+    throw new Error('Refusing to run destructive seed in production without ALLOW_DESTRUCTIVE_SEED=true.');
+  }
+  const seedPassword = process.env.SEED_DEMO_PASSWORD;
+  if (!seedPassword || seedPassword.length < 8) {
+    throw new Error('SEED_DEMO_PASSWORD (min 8 characters) must be set to seed local demo users.');
+  }
+
   console.log('--- Starting BoloEnglish AI Database Seeding ---');
 
-  // Clear existing records
-  await prisma.auditLog.deleteMany();
-  await prisma.sessionTranscript.deleteMany();
-  await prisma.curriculumProgress.deleteMany();
-  await prisma.lesson.deleteMany();
-  await prisma.userVocabulary.deleteMany();
-  await prisma.message.deleteMany();
-  await prisma.conversationSession.deleteMany();
-  await prisma.scenario.deleteMany();
-  await prisma.user.deleteMany();
-
-  console.log('Cleaned old records.');
+  // Clear existing records (only safe in local dev)
+  if (process.env.ALLOW_DESTRUCTIVE_SEED === 'true') {
+    await prisma.auditLog.deleteMany();
+    await prisma.sessionTranscript.deleteMany();
+    await prisma.curriculumProgress.deleteMany();
+    await prisma.lesson.deleteMany();
+    await prisma.userVocabulary.deleteMany();
+    await prisma.message.deleteMany();
+    await prisma.conversationSession.deleteMany();
+    await prisma.scenario.deleteMany();
+    await prisma.user.deleteMany();
+    console.log('Cleaned old records.');
+  } else {
+    const existingUsers = await prisma.user.count();
+    if (existingUsers > 0) {
+      console.log('Database already has users; skipping seed. Set ALLOW_DESTRUCTIVE_SEED=true to reset locally.');
+      return;
+    }
+  }
 
   // Create Users
-  const passwordHash = await bcrypt.hash('BoloPass123!', 10);
+  const passwordHash = await bcrypt.hash(seedPassword, 10);
 
   const learner = await prisma.user.create({
     data: {

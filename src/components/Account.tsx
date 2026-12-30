@@ -36,8 +36,6 @@ export default function Account({ isNew = false }: { isNew?: boolean }) {
       setBusy(false);
     }
   };
-  const demo = (who: string) => enter({ email: `${who}@boloenglish.com`, password: 'BoloPass123!' });
-
   return (
     <div className="split">
       <div>
@@ -63,12 +61,9 @@ export default function Account({ isNew = false }: { isNew?: boolean }) {
       </div>
       {!isNew && (
         <aside className="stack sm">
-          <h2>{t('बस देखना है?', 'Just looking?')}</h2>
-          <p>{t('ये दो नमूने सबके लिए खुले हैं। इनमें निजी बात मत लिखिए।', 'These two samples are open to everyone. Please do not write anything private in them.')}</p>
-          <div className="row">
-            <button type="button" className="btn plain" disabled={busy} onClick={() => demo('shanti.devi')}>{t('सीखने वाली: शांति देवी', 'Learner: Shanti Devi')}</button>
-            <button type="button" className="btn plain" disabled={busy} onClick={() => demo('aarti.didi')}>{t('टीचर: आरती दीदी', 'Teacher: Aarti Didi')}</button>
-          </div>
+          <h2>{t('नए हैं?', 'New here?')}</h2>
+          <p>{t('अपना अलग खाता बनाइए ताकि आपकी प्रगति सुरक्षित रहे।', 'Create your own account so your progress stays private and separate.')}</p>
+          <Link className="btn plain" href="/register">{t('नया खाता बनाइए', 'Make a new account')}</Link>
         </aside>
       )}
     </div>

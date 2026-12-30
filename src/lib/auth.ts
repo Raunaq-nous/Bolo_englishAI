@@ -1,9 +1,23 @@
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'linguaflow-pro-super-secure-jwt-secret-key-production-grade';
+export const AUTH_COOKIE = 'bolo_token';
 const TOKEN_EXPIRY = '7d';
+
+let devFallbackSecret: string | null = null;
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (secret && secret.length >= 16) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable (minimum 16 characters) is required in production.');
+  }
+  if (!devFallbackSecret) {
+    devFallbackSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return devFallbackSecret;
+}
 
 export interface TokenPayload {
   userId: string;
@@ -21,19 +35,18 @@ export async function comparePassword(password: string, hash: string): Promise<b
 }
 
 export function signToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: TOKEN_EXPIRY });
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
-  } catch (err) {
+    return jwt.verify(token, getJwtSecret()) as TokenPayload;
+  } catch {
     return null;
   }
 }
 
 export function extractAuthUser(request: NextRequest): TokenPayload | null {
-  // Check Authorization header first
   const authHeader = request.headers.get('authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.substring(7);
@@ -41,8 +54,7 @@ export function extractAuthUser(request: NextRequest): TokenPayload | null {
     if (decoded) return decoded;
   }
 
-  // Check auth cookie
-  const cookie = request.cookies.get('linguaflow_token');
+  const cookie = request.cookies.get(AUTH_COOKIE);
   if (cookie?.value) {
     const decoded = verifyToken(cookie.value);
     if (decoded) return decoded;
@@ -60,12 +72,11 @@ export function createAuthResponse(payload: TokenPayload, additionalData: Record
     ...additionalData,
   });
 
-  // Set httpOnly secure cookie
-  response.cookies.set('linguaflow_token', token, {
+  response.cookies.set(AUTH_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60, // 7 days
+    maxAge: 7 * 24 * 60 * 60,
     path: '/',
   });
 

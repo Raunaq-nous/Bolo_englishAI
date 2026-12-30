@@ -2,6 +2,11 @@ const http = require('http');
 
 const PORT = 3000;
 const BASE_URL = `http://localhost:${PORT}`;
+const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD;
+if (!DEMO_PASSWORD) {
+  console.error('Set SEED_DEMO_PASSWORD before running test-e2e.js.');
+  process.exit(1);
+}
 
 function makeRequest(path, options = {}) {
   return new Promise((resolve, reject) => {
@@ -90,7 +95,7 @@ async function runTests() {
     const loginRes = await makeRequest('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: { email: 'shanti.devi@boloenglish.com', password: 'BoloPass123!' },
+      body: { email: 'shanti.devi@boloenglish.com', password: DEMO_PASSWORD },
     });
     assert(loginRes.status === 200, 'POST /api/auth/login returns 200 OK');
     assert(loginRes.body.token && loginRes.body.user.name === 'Shanti Devi', 'Token issued and user is Shanti Devi');
@@ -185,7 +190,7 @@ async function runTests() {
     const adminLoginRes = await makeRequest('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: { email: 'aarti.didi@boloenglish.com', password: 'BoloPass123!' },
+      body: { email: 'aarti.didi@boloenglish.com', password: DEMO_PASSWORD },
     });
     assert(adminLoginRes.status === 200, 'Admin login returns 200 OK');
     const adminToken = adminLoginRes.body.token;
